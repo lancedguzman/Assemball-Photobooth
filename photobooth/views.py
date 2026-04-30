@@ -60,24 +60,22 @@ def process_retake(request, session_id, photo_index):
 
 def finalize_session(request, session_id):
     """
-    Called when user clicks 'Looks Good'. 
-    Stitches the 3 individual photos into the final strip.
+    Called when user clicks 'Looks Good'.
+    Stitches the photos using the template saved in the session.
     """
     if request.method == 'POST':
         session = get_object_or_404(PhotoSession, id=session_id)
         photos = session.photos.all()
         
-        if photos.count() < 3:
+        # 🚨 REMOVE the hardcoded `photos.count() < 3` check
+        if not photos.exists():
             return redirect('photobooth:review', session_id=session.id)
 
-        # Get the list of raw image files
         image_files = [p.image for p in photos]
+        template_choice = getattr(session, 'chosen_template', 'photostrip_1.jpg')
         
-        # Stitch them together
-        # (Pass empty string for message, as we add it in the next step)
-        final_path = process_collage(image_files, "") 
+        final_path = process_collage(image_files, template_choice) 
         
-        # 3. Save the stitched collage to the session
         session.final_file = final_path
         session.save()
         
