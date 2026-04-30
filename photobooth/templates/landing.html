@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% load static %} 
+{% block content %}
+    
+    <img src="https://placehold.co/200x300/eee/999?text=Polaroid" alt="Polaroid Stack" class="polaroid-stack">
+
+    <h1 class="vintage-title">Vintage Photobooth</h1>
+
+    <div class="btn-container">
+        <a href="{% url 'photo_ui' %}" class="btn-vintage">
+            Use Camera
+        </a>
+
+        <a href="{% url 'gif_ui' %}" class="btn-vintage">
+            Capture GIF
+        </a>
+    </div>
+
+{% endblock %}
