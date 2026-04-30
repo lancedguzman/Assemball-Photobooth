@@ -1,46 +1,62 @@
-from PIL import Image, ImageDraw, ImageFont, ImageSequence
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageSequence
 import os
 from django.conf import settings
 import uuid
 
-def process_collage(image_files, message=""):
-    """
-    Accepts a list of InMemoryUploadedFiles, creates a 1x3 collage,
-    saves it, and returns the relative path for the FileField.
-    """
-    # 1. Open images directly from memory (no temp files needed if memory allows)
-    images = [Image.open(f) for f in image_files[:3]] # Ensure max 3
-    
-    # Resize generic logic (fit to width)
-    base_width = 640
-    resized_imgs = []
-    for img in images:
-        w_percent = (base_width / float(img.size[0]))
-        h_size = int((float(img.size[1]) * float(w_percent)))
-        resized_imgs.append(img.resize((base_width, h_size), Image.Resampling.LANCZOS))
+# Define the box coordinates (x, y) and target size for each design
+# These are calculated based on the aspect ratios of your provided strips.
+STRIP_CONFIG = {
+    # Design 1: Classic White (Header on top)
+    'photostrip_1.jpg': {
+        'photo_size': (490, 325),
+        'slots': [(55, 345), (55, 695), (55, 1045), (55, 1395)],
+    },
+    # Design 2: Wisteria Purple (Footer on bottom, slightly larger frames)
+    'photostrip_2.jpg': {
+        'photo_size': (490, 320),
+        'slots': [(60, 150), (60, 505), (60, 855), (60, 1205)],
+    },
+    # Design 3: Chalkboard Dark (Footer on bottom)
+    'photostrip_3.jpg': {
+        'photo_size': (520, 350),
+        'slots': [(40, 60), (40, 425), (40, 790), (40, 1150)],
+    }
+}
 
-    width, height = resized_imgs[0].size
-    footer_height = 100 if message else 0
-    total_height = (height * 3) + footer_height
-    
-    canvas = Image.new('RGB', (width, total_height), 'white')
-    
-    y = 0
-    for img in resized_imgs:
-        canvas.paste(img, (0, y))
-        y += height
 
-    if message:
-        draw = ImageDraw.Draw(canvas)
-        # Load font logic here (omitted for brevity, same as previous)
-        # draw.text(...) 
+def process_collage(image_files, template_name="photostrip_1.jpg"):
+    """
+    Stitches 3 photos onto the selected template background.
+    """
+    template_path = os.path.join(settings.MEDIA_ROOT, 'photostrips', template_name)
+    
+    try:
+        canvas = Image.open(template_path).convert('RGB')
+    except FileNotFoundError:
+        canvas = Image.new('RGB', (800, 2400), (247, 244, 239))
+        template_name = 'photostrip_1.jpg'
+
+    layout = STRIP_CONFIG.get(template_name, STRIP_CONFIG['photostrip_1.jpg'])
+    target_width, target_height = layout['photo_size']
+    slots = layout['slots']
+
+    # 🚨 DYNAMIC UPDATE: Use len(slots) instead of [:3]
+    images = [Image.open(f) for f in image_files[:len(slots)]]
+    
+    for i, img in enumerate(images):
+        fitted_img = ImageOps.fit(img, (target_width, target_height), Image.Resampling.LANCZOS)
+        
+        paste_coords = slots[i]
+        canvas.paste(fitted_img, paste_coords)
 
     filename = f"collage_{uuid.uuid4().hex[:8]}.jpg"
-    full_path = os.path.join(settings.MEDIA_ROOT, 'captures', filename)
-    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    relative_path = os.path.join('captures', filename)
+    full_path = os.path.join(settings.MEDIA_ROOT, relative_path)
     
-    canvas.save(full_path, quality=90)
-    return f"captures/{filename}"
+    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    canvas.save(full_path, quality=95)
+    
+    return relative_path
 
 
 def process_gif(image_files, message=""):
