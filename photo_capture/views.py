@@ -3,26 +3,34 @@ from django.http import JsonResponse
 from photobooth.models import PhotoSession, IndividualPhoto
 
 def capture_ui(request):
-    """Renders the HTML specific to 1x3 photos"""
-    return render(request, 'photo_ui.html')
+    """Renders the HTML specific to the photo session"""
+    # 1. Grab the selected template from the URL (default to strip 1)
+    selected_template = request.GET.get('template', 'photostrip_1.jpg') 
+    
+    return render(request, 'photo_ui.html', {'selected_template': selected_template})
 
 
 def process_request(request):
     """
-    Saves 3 distinct photos individually.
-    Does NOT create the final collage yet.
+    Saves the captured photos individually.
+    Dynamically expects 4 photos for strip 1, and 3 for the rest.
     """
     if request.method == 'POST':
         files = request.FILES.getlist('webcam_images[]')
         
-        if len(files) != 3:
-             return JsonResponse({'status': 'error', 'message': 'Need exactly 3 photos.'})
-
-        # 1. Create a blank session (Collage type)
-        # Note: final_file is left empty for now!
-        session = PhotoSession.objects.create(session_type='collage')
+        template_choice = request.POST.get('template_choice', 'photostrip_1.jpg')
         
-        # 2. Save each photo individually to the database
+        # DYNAMIC VALIDATION: Expect 4 photos for design 1 and 2
+        expected_photos = 4 if template_choice in ['photostrip_1.jpg', 'photostrip_2.jpg', 'photostrip_3.jpg'] else 3
+        
+        if len(files) != expected_photos:
+             return JsonResponse({'status': 'error', 'message': f'Need exactly {expected_photos} photos.'})
+
+        session = PhotoSession.objects.create(
+            session_type='collage',
+            chosen_template=template_choice  
+        )
+        
         for i, file_data in enumerate(files):
             IndividualPhoto.objects.create(
                 session=session,
@@ -30,7 +38,6 @@ def process_request(request):
                 index=i
             )
         
-        # 3. Return ID so JS can redirect to /review/
         return JsonResponse({'status': 'success', 'session_id': session.id})
 
     return JsonResponse({'status': 'error'})

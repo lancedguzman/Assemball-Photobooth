@@ -15,7 +15,8 @@
 
     <div id="controls" style="margin-top: 30px;">
         <p style="font-family: 'Special Elite', cursive; font-size: 1.2rem; margin-bottom: 20px;">
-            Ready to take 3 photos?
+            <!-- Dynamically show 4 or 3 based on the selected template -->
+            Ready to take {% if selected_template == 'photostrip_1.jpg' or selected_template == 'photostrip_2.jpg' %}4{% else %}3{% endif %} photos?
         </p>
         <button id="start-btn" class="btn-vintage">Start Camera</button>
     </div>
@@ -30,6 +31,11 @@
     const countdownDisplay = document.getElementById('countdown');
     const flashOverlay = document.getElementById('flash-overlay');
     const controls = document.getElementById('controls');
+
+    // DYNAMIC CONFIGURATION: Determine how many shots to take
+    const currentTemplate = '{{ selected_template }}';
+    // Check for both templates that require 4 shots
+    const totalShots = (currentTemplate === 'photostrip_1.jpg' || currentTemplate === 'photostrip_2.jpg' || currentTemplate === 'photostrip_3.jpg') ? 4 : 3;
 
     let capturedImages = [];
 
@@ -47,7 +53,7 @@
     startBtn.addEventListener('click', startSequence);
 
     function startSequence() {
-        controls.style.display = 'none'; // Hide the start button
+        controls.style.display = 'none'; 
         countdownDisplay.style.display = 'block';
         runCountdown(3);
     }
@@ -58,27 +64,26 @@
             setTimeout(() => runCountdown(num - 1), 1000);
         } else {
             countdownDisplay.innerText = "Smile!";
-            setTimeout(takePhotoSequence, 300); // Slight delay before first flash
+            setTimeout(takePhotoSequence, 300); 
         }
     }
 
     async function takePhotoSequence() {
-        capturedImages = []; // Reset array
+        capturedImages = []; 
         
-        for (let i = 1; i <= 3; i++) {
-            // Flash Effect
+        // Loop runs based on totalShots (3 or 4)
+        for (let i = 1; i <= totalShots; i++) {
+            
             triggerFlash();
             
-            // Capture Frame to hidden canvas
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             
-            // Convert canvas to a file-like Blob
             const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.95));
             capturedImages.push(blob);
 
-            // Wait and count down between shots (unless it's the last one)
-            if (i < 3) {
+            // Wait and count down between shots, unless it's the final shot
+            if (i < totalShots) {
                 countdownDisplay.innerText = "Next in 2...";
                 await new Promise(r => setTimeout(r, 1000));
                 countdownDisplay.innerText = "1...";
@@ -98,11 +103,7 @@
 
     function finishCapture() {
         countdownDisplay.innerText = "Developing...";
-        
-        // Turn off the webcam indicator light
         video.srcObject.getTracks().forEach(track => track.stop()); 
-        
-        // Immediately send to Django
         sendDataToServer();
     }
 
@@ -110,12 +111,11 @@
     function sendDataToServer() {
         const formData = new FormData();
         
-        // Attach all 3 photos
         capturedImages.forEach((blob, i) => {
             formData.append('webcam_images[]', blob, `shot_${i}.jpg`);
         });
         
-        // Attach security token
+        formData.append('template_choice', currentTemplate);
         formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
         fetch('{% url "photo_process" %}', {
@@ -125,18 +125,8 @@
         .then(res => res.json())
         .then(data => {
             if (data.status === 'success') {
-                // Redirect directly to the REVIEW page!
                 window.location.href = `/review/${data.session_id}/`;
-            } else {
-                alert("Error: " + data.message);
-                controls.style.display = 'block'; // Show start button again so they can retry
-                countdownDisplay.style.display = 'none';
             }
-        })
-        .catch(err => {
-            console.error(err);
-            alert("A network error occurred. Please try again.");
-            controls.style.display = 'block';
         });
     }
 </script>
